@@ -2,7 +2,7 @@
 
 [All modes](../README.md) · [Run in Docker](docker.md) · [Use Certbot](certbot.md)
 
-Use the Go binary to keep a directory of certificate files up to date. Servers.com issues and renews the certificate. Your service reads the files and reloads when they change.
+Run the standalone CLI as a [host binary](#install-the-cli) or [in Docker](docker.md). Both use the same commands and support the same issuance method. Servers.com issues and renews the certificate. The CLI keeps your local PEM files up to date.
 
 | Capability | Support |
 | --- | --- |

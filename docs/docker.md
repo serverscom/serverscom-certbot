@@ -1,6 +1,8 @@
-# Run in Docker
+# Run the standalone CLI in Docker
 
 [All modes](../README.md) · [Standalone CLI](standalone.md) · [Kubernetes](kubernetes.md)
+
+The image runs the same standalone CLI as the host binary. Mount its state directory so each new container can reuse the saved key and order ID.
 
 | Capability | Support |
 | --- | --- |
