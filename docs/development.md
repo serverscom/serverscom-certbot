@@ -47,7 +47,7 @@ git tag -a v1.2.3 -m "Release v1.2.3"
 git push origin v1.2.3
 ```
 
-The [GitHub Actions workflow](../.github/workflows/ci.yml) runs tests and a snapshot build on pull requests, pushes to `main` and version tags. Only a version tag can start the publishing job. That job uses the repository's `GITHUB_TOKEN` with write access to contents and packages. It runs `goreleaser release --clean` after the checks pass.
+The [GitHub Actions workflow](../.github/workflows/ci.yml) runs tests and a snapshot build on pull requests, pushes to `main` and version tags. Only a stable version tag starts publication. After the checks pass, GoReleaser pushes the images and creates a draft GitHub Release with the CLI binaries and checksums. The `chart-release` job attaches both Helm charts and publishes the draft. After that workflow succeeds, a separate workflow refreshes GitHub Pages from `main` using the published release assets.
 
 | Destination | Contents |
 | --- | --- |
@@ -60,8 +60,14 @@ Each image receives the Git tag and `latest`. Pin an explicit version for deploy
 
 ## Publish Helm charts
 
-The [Pages workflow](../.github/workflows/helm-pages.yml) runs after a successful release build. Set the Pages source to **GitHub Actions**. The workflow packages `deploy/chart` and `deploy/issuer` from the release tag. For example, tag `v0.1.0` produces chart version `0.1.0` with `appVersion` and the default image tag set to `v0.1.0`.
+The Git tag is the single source of version information for both charts. Leave the placeholders in the source `Chart.yaml` files unchanged. The [packaging script](../scripts/package-charts.sh) reads both chart directories from the tagged commit and passes the release versions to Helm.
 
-The workflow attaches missing archives to the corresponding GitHub Release. It reuses existing archives byte for byte, preserving their checksums. Pages serves the index and archives together. To retry a partial publication, run **Publish Helm charts** on `main` from the Actions tab. Updates to the publishing script, workflow or landing page also rebuild the site from published releases.
+| Git tag | Helm chart version | `appVersion` | Default image tag |
+| --- | --- | --- | --- |
+| `v1.2.3` | `1.2.3` | `v1.2.3` | `v1.2.3` |
+
+When testing a chart directly from a checkout, set `image.tag` to an available image. The source placeholder `v0.0.0` is for packaging only.
+
+Set the Pages source to **GitHub Actions**. The [Pages workflow](../.github/workflows/helm-pages.yml) downloads the original archives from all published stable releases and serves them alongside `index.yaml`. It has read-only access to release assets. If an archive or the new release is missing, the current site stays in place. Retry a failed release job from its tag run. To rebuild the index from existing releases, run **Refresh Helm repository** on `main` from the Actions tab.
 
 Follow the [Helm repository instructions](kubernetes.md) to check available versions.

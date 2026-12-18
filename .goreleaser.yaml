@@ -55,6 +55,10 @@ dockers_v2:
     labels: *labels
 
 release:
+  # The tagged workflow publishes the draft once both charts are attached.
+  draft: true
+  use_existing_draft: true
+  replace_existing_artifacts: true
   github:
     owner: serverscom
     name: serverscom-certbot

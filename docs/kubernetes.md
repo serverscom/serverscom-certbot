@@ -33,7 +33,7 @@ Choose one chart and follow its guide.
 - [Managed API](kubernetes-api.md#1-install-the-controller) uses `serverscom-certbot/serverscom-certbot-issuer`.
 - [DNS-01](kubernetes-dns.md#1-install-the-webhook) uses `serverscom-certbot/serverscom-certbot-webhook`.
 
-Each chart release pins the matching image. For example, `--version 0.1.0` uses `ghcr.io/serverscom/serverscom-certbot-webhook:v0.1.0`. Set `image.repository` or `image.tag` to override it. Use the same chart version for installation and for downloading examples.
+Each GitHub Release includes both charts. Pass the version **without the leading `v`** to Helm. For example, `--version 0.1.0` selects release `v0.1.0` and uses `ghcr.io/serverscom/serverscom-certbot-webhook:v0.1.0`. Set `image.repository` or `image.tag` to override it. Use the same chart version for installation and for downloading examples.
 
 ## Use the certificate
 
