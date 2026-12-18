@@ -1,0 +1,6 @@
+apiVersion: v2
+name: serverscom-certbot-issuer
+description: A namespaced cert-manager external issuer for Servers.com managed certificates
+type: application
+version: 0.1.0
+home: https://github.com/serverscom/serverscom-certbot

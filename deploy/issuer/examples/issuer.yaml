@@ -1,0 +1,8 @@
+apiVersion: issuers.servers.com/v1alpha1
+kind: ServersComIssuer
+metadata:
+  name: example-com
+spec:
+  zone: example.com
+  certificateName: example-com
+  secretName: example-com-tls

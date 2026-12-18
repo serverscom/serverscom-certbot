@@ -1,0 +1,25 @@
+# Set the exact DNS zones managed by Servers.com before installing.
+# An empty list authorizes no zones.
+allowedZones: []
+
+# Existing Secret in the Helm release namespace. The key must be "token".
+tokenSecretName: serverscom-api-token
+
+# Service account of the cert-manager controller, which calls the solver.
+certManager:
+  namespace: cert-manager
+  serviceAccountName: cert-manager
+
+image:
+  repository: ghcr.io/serverscom/serverscom-certbot-webhook
+  tag: latest
+  pullPolicy: Always
+imagePullSecrets: []
+
+replicaCount: 1
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

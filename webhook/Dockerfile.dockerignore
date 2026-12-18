@@ -1,0 +1,9 @@
+**
+!go.mod
+!internal/api/*.go
+!internal/pki/*.go
+!webhook/issuer/*.go
+!webhook/go.mod
+!webhook/go.sum
+!webhook/*.go
+**/*_test.go

@@ -1,0 +1,105 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: serverscomissuers.issuers.servers.com
+spec:
+  group: issuers.servers.com
+  scope: Namespaced
+  names:
+    plural: serverscomissuers
+    singular: serverscomissuer
+    kind: ServersComIssuer
+    listKind: ServersComIssuerList
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      subresources:
+        status: {}
+      additionalPrinterColumns:
+        - name: Zone
+          type: string
+          jsonPath: .spec.zone
+        - name: Certificate
+          type: string
+          jsonPath: .spec.certificateName
+        - name: ID
+          type: string
+          jsonPath: .status.certificateID
+        - name: Submitting
+          type: boolean
+          jsonPath: .status.submitting
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [zone, certificateName, secretName]
+              properties:
+                zone:
+                  description: Public DNS zone managed by Servers.com.
+                  type: string
+                  maxLength: 253
+                  pattern: '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?([.][a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$'
+                  x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: zone is immutable
+                certificateName:
+                  description: Name of the single cert-manager Certificate bound to this issuer.
+                  type: string
+                  maxLength: 253
+                  pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$'
+                  x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: certificateName is immutable
+                secretName:
+                  description: TLS Secret containing the dedicated private key for this order.
+                  type: string
+                  maxLength: 253
+                  pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$'
+                  x-kubernetes-validations:
+                    - rule: self == oldSelf
+                      message: secretName is immutable
+                certificateID:
+                  description: Existing Servers.com certificate ID for recovering this order.
+                  type: string
+                  pattern: '^[a-zA-Z0-9]+$'
+            status:
+              type: object
+              properties:
+                certificateID:
+                  type: string
+                submitting:
+                  type: boolean
+                conditions:
+                  type: array
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [type]
+                  items:
+                    type: object
+                    required: [type, status, lastTransitionTime, reason, message]
+                    properties:
+                      type:
+                        type: string
+                        maxLength: 316
+                        pattern: '^([a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?([a-zA-Z0-9][-a-zA-Z0-9_.]*)?[a-zA-Z0-9]$'
+                      status:
+                        type: string
+                        enum: ["True", "False", "Unknown"]
+                      observedGeneration:
+                        type: integer
+                        format: int64
+                        minimum: 0
+                      lastTransitionTime:
+                        type: string
+                        format: date-time
+                      reason:
+                        type: string
+                        minLength: 1
+                        maxLength: 1024
+                        pattern: '^[a-zA-Z]([a-zA-Z0-9_,:]*[a-zA-Z0-9_])?$'
+                      message:
+                        type: string
+                        maxLength: 32768

@@ -1,0 +1,24 @@
+# Install once in each trusted workload namespace. Empty lists deny all orders.
+allowedZones: []
+tlsSecretNames: []
+
+# Existing Secret with a "token" key. The pod reads this from a volume.
+tokenSecretName: serverscom-api-token
+
+# Only accept requests created by this cert-manager controller.
+certManager:
+  namespace: cert-manager
+  serviceAccountName: cert-manager
+
+image:
+  repository: ghcr.io/serverscom/serverscom-certbot-webhook
+  tag: latest
+  pullPolicy: Always
+imagePullSecrets: []
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi

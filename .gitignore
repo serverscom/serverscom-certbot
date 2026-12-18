@@ -1,0 +1,9 @@
+/bin/
+/serverscom-certbot
+/webhook/webhook
+/tests/.run-*/
+.DS_Store
+*.pem
+*.key
+*.token
+.env

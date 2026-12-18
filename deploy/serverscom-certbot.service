@@ -1,0 +1,14 @@
+[Unit]
+Description=Install renewed Let's Encrypt certificates from Servers.com
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/serverscom-certbot sync --token-file /etc/serverscom-certbot/sync.token
+TimeoutStartSec=15min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=true

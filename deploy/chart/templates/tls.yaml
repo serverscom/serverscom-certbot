@@ -1,0 +1,53 @@
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ .Chart.Name }}-bootstrap
+  namespace: {{ .Release.Namespace }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Chart.Name }}-ca
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ .Chart.Name }}-ca
+  issuerRef:
+    name: {{ .Chart.Name }}-bootstrap
+  isCA: true
+  commonName: {{ .Chart.Name }}-ca
+  duration: 43800h
+  renewBefore: 4320h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ .Chart.Name }}-ca
+  namespace: {{ .Release.Namespace }}
+spec:
+  ca:
+    secretName: {{ .Chart.Name }}-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Chart.Name }}-tls
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ .Chart.Name }}-tls
+  issuerRef:
+    name: {{ .Chart.Name }}-ca
+  dnsNames:
+    - {{ .Chart.Name }}.{{ .Release.Namespace }}.svc
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  usages:
+    - digital signature
+    - server auth
