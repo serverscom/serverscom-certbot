@@ -1,14 +1,18 @@
-# Servers.com managed certificates for cert-manager
+# Kubernetes with the Servers.com certificate API
 
-This chart installs a namespaced [external issuer](https://cert-manager.io/docs/contributing/external-issuers/). Each `ServersComIssuer` binds one cert-manager `Certificate` and one dedicated TLS Secret to one Servers.com managed Let's Encrypt order. Servers.com validates DNS and renews the order. The controller returns the verified certificate chain to cert-manager, which updates the workload's Secret.
+[All modes](../README.md) · [Kubernetes overview](kubernetes.md) · [DNS-01 webhook](kubernetes-dns.md)
 
-**The first approved order sends the private key to Servers.com over HTTPS.** The [managed certificate API](https://developers.servers.com/api-documentation/v1/#tag/SSL-Certificate/operation/CreateALetsencryptSslCertificate) requires the key and does not return it. Back it up securely before use. To keep the key within Kubernetes and let cert-manager run ACME itself, use the [DNS-01 webhook](../chart/README.md).
+Use this method when **Servers.com manages Let's Encrypt issuance and renewal**. Each `ServersComIssuer` links one cert-manager `Certificate` and one dedicated TLS Secret to one managed order. The controller checks the certificate chain and returns it to cert-manager, which updates the Secret.
 
-## Install in a trusted namespace
+**A new order sends your private key to Servers.com over HTTPS.** The [managed certificate API](https://developers.servers.com/api-documentation/v1/#tag/SSL-Certificate/operation/CreateALetsencryptSslCertificate) requires the key and never returns it. Keep a secure backup. To keep the key within Kubernetes, use the [DNS-01 webhook](kubernetes-dns.md).
 
-Install cert-manager first, including its CRDs and admission webhook. Use a Kubernetes cluster with [CRD validation rules](https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/#validation-rules) enabled. The controller needs access to the Kubernetes API and HTTPS access to `api.servers.com`.
+## Requirements
 
-Use **one release per trusted workload namespace**. The controller can read each TLS Secret on its allowlist and update CertificateRequest statuses in that namespace. Restrict who can create workloads, change Secrets, edit issuer resources and approve requests. Anyone who can mount the API token in a pod can use its Servers.com permissions directly.
+- Complete the [Kubernetes prerequisites](kubernetes.md#before-you-start). Enable the cert-manager admission webhook and Kubernetes [CRD validation rules](https://kubernetes.io/docs/tasks/extend-kubernetes/custom-resources/custom-resource-definitions/#validation-rules). The controller needs access to the Kubernetes API and HTTPS access to `api.servers.com`.
+- Use OpenSSL to prepare the key. For manual approval, install [cmctl](https://cert-manager.io/docs/reference/cmctl/) and use an account authorized to approve requests.
+- Install **one release per trusted workload namespace**. The controller can read each allowed TLS Secret and update CertificateRequest statuses in that namespace. Restrict who can create workloads, change Secrets, edit issuers and approve requests. Anyone who can mount the API token in a pod can use its Servers.com permissions directly.
+
+## 1. Install the controller
 
 Run the examples from the repository root. Replace `workload` with an existing namespace, `example.com` with a zone delegated to Servers.com and `v1.2.3` with a published image tag. Store a **Read & write** API token in a separate file with only the raw token. Keep it out of Helm values and release history.
 
@@ -25,29 +29,29 @@ helm upgrade --install serverscom-issuer ./deploy/issuer \
   --wait --timeout 5m
 ```
 
-The first installation creates the cluster-wide [CRD](crds/serverscomissuers.yaml). Subsequent namespaces share that definition. If an administrator manages the CRD separately, add `--skip-crds` to the install command. [Helm leaves existing CRDs in place](https://helm.sh/docs/chart_best_practices/custom_resource_definitions/) during upgrades and uninstall. Review CRD changes separately before upgrading the controller.
+The first installation creates the cluster-wide [issuer CRD](../deploy/issuer/crds/serverscomissuers.yaml). Subsequent namespaces share that definition. If an administrator manages the CRD separately, add `--skip-crds` to the install command. [Helm leaves existing CRDs in place](https://helm.sh/docs/chart_best_practices/custom_resource_definitions/) during upgrades and uninstall. Review CRD changes separately before upgrading the controller.
 
-## Prepare a dedicated TLS Secret
+## 2. Prepare a dedicated TLS Secret
 
-Create the Secret **before** applying the Certificate. Generate a fresh ECDSA P-256 key for this order in a protected directory outside the repository. Keep a secure backup of `tls.key` for recovery.
+Create the Secret **before** applying the Certificate. Generate a fresh ECDSA P-256 key for this order in a protected directory outside the repository. If you already have a managed order, [restore its existing key and ID](#troubleshooting-and-recovery).
 
 ```sh
 umask 077
-keydir=$(mktemp -d)
-openssl ecparam -name prime256v1 -genkey -noout -out "$keydir/tls.key"
+keydir=$(mktemp -d) &&
+openssl ecparam -name prime256v1 -genkey -noout -out "$keydir/tls.key" &&
 kubectl -n "$ns" create secret generic example-com-tls \
   --type=kubernetes.io/tls \
   --from-file=tls.key="$keydir/tls.key" \
   --from-literal=tls.crt=''
 ```
 
-The TLS Secret needs both keys. Its initial `tls.crt` is empty, so Kubernetes may warn that it found no certificate PEM data. Check that the Secret was created. Wait for the Certificate to become ready before using it in a workload.
+Back up `$keydir/tls.key` securely, then remove the temporary copy. The TLS Secret needs both `tls.key` and `tls.crt`. Its initial `tls.crt` is empty, so Kubernetes may warn that it found no certificate PEM data. Check that the Secret was created. Wait for the Certificate to become ready before using it in a workload.
 
-## Request and approve a certificate
+## 3. Request a certificate
 
 The controller accepts only approved requests created by the configured cert-manager service account and owned by the bound Certificate. This chart grants no approval permissions. Check the cluster's [approval configuration](https://cert-manager.io/docs/usage/certificaterequest/#approval) before applying the examples. **An approved request can create a real order.**
 
-Edit [issuer.yaml](examples/issuer.yaml) and [certificate.yaml](examples/certificate.yaml) together. Use the same namespace and Secret as above.
+Edit [`deploy/issuer/examples/issuer.yaml`](../deploy/issuer/examples/issuer.yaml) and [`deploy/issuer/examples/certificate.yaml`](../deploy/issuer/examples/certificate.yaml). Replace `example.com` in the issuer zone and both DNS names. Use the same namespace and Secret as above.
 
 - `ServersComIssuer.spec.zone`, `certificateName` and `secretName` are immutable. Bind the issuer to a single Certificate by name. Its `issuerRef` must specify group `issuers.servers.com`, kind `ServersComIssuer` and the issuer's name.
 - Include the zone apex in `dnsNames`. Additional names may be subdomains or wildcards in that zone. Only DNS names are supported. Omit the subject and common name.
@@ -59,7 +63,9 @@ kubectl -n "$ns" apply -f deploy/issuer/examples/certificate.yaml
 kubectl -n "$ns" get certificaterequests
 ```
 
-For a manual test, use an authorized approver. Replace the request name with the one from the preceding command. Inspect the owner, issuer reference, requested names and key before approving.
+## 4. Review and approve the request
+
+For manual approval, replace the example request name with the one from the preceding command. Inspect its owner, issuer reference, names and public key.
 
 ```sh
 request=example-com-1
@@ -68,17 +74,24 @@ kubectl -n "$ns" get certificaterequest "$request" -o jsonpath='{.spec.request}'
   | openssl base64 -d -A | openssl req -noout -text
 ```
 
+If the request matches your Certificate and key, approve it and wait for issuance.
+
 ```sh
 cmctl approve -n "$ns" "$request"
 kubectl -n "$ns" get serverscomissuers
 kubectl -n "$ns" wait --for=condition=Ready --timeout=15m certificate/example-com
+kubectl -n "$ns" get secret example-com-tls
 ```
+
+[Use the TLS Secret](kubernetes.md#use-the-certificate) in your workload when the Certificate is ready.
+
+## Renewal and limits
 
 For unattended renewals, configure an approver such as [approver-policy](https://cert-manager.io/docs/policy/approval/approver-policy/) to restrict the issuer, namespace, requester and DNS names. The example's namespaced signer is `serverscomissuers.issuers.servers.com/workload.example-com`.
 
-## Renewal and recovery
+The controller records the managed order ID in `status.certificateID`. When cert-manager requests renewal, the new CertificateRequest also needs approval. The controller periodically fetches the existing order by ID and waits for a verified certificate with a later expiration. It reuses the same key and order. The current TLS Secret remains in use while the request is pending. A different key or set of names requires a new order with a separate issuer, Certificate and Secret.
 
-The controller records the managed order ID in `status.certificateID`. When cert-manager requests renewal, the new CertificateRequest also needs approval. The controller periodically fetches the existing order by ID and waits for a verified certificate with a later expiration. It reuses the same key and order. The current TLS Secret remains in use while the request is pending.
+## Troubleshooting and recovery
 
 Check the request, issuer status and controller logs if issuance stalls.
 
@@ -108,9 +121,9 @@ If `status.submitting` stays true without a recorded ID after an interrupted sub
 
 If the outcome is uncertain, leave the flag set to prevent duplicate orders. Deleting Kubernetes resources or uninstalling the chart does not delete or revoke the remote certificate.
 
-## Settings
+## Chart settings
 
-See [values.yaml](values.yaml) for defaults.
+See [`deploy/issuer/values.yaml`](../deploy/issuer/values.yaml) for defaults.
 
 | Value | Purpose |
 | --- | --- |

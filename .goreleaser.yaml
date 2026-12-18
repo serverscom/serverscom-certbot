@@ -1,0 +1,60 @@
+version: 2
+project_name: serverscom-certbot
+
+builds:
+  - id: cli
+    binary: serverscom-certbot
+    main: .
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath, -buildvcs=false]
+    ldflags:
+      - '-s -w -X main.version={{ if .IsSnapshot }}snapshot{{ else }}{{ .Tag }}{{ end }}'
+
+  - id: webhook
+    dir: webhook
+    main: .
+    binary: webhook
+    env: [CGO_ENABLED=0]
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath, -buildvcs=false, -mod=readonly]
+    ldflags: [-s -w]
+
+archives:
+  - id: cli
+    ids: [cli]
+    formats: [binary]
+    name_template: 'serverscom-certbot-{{ .Os }}-{{ .Arch }}'
+
+checksum:
+  name_template: SHA256SUMS
+  algorithm: sha256
+
+dockers_v2:
+  - id: cli
+    ids: [cli]
+    dockerfile: packaging/client.Dockerfile
+    images: [ghcr.io/serverscom/serverscom-certbot]
+    tags: &tags
+      - '{{ if .IsSnapshot }}snapshot{{ else }}{{ .Tag }}{{ end }}'
+      - '{{ if not .IsSnapshot }}latest{{ end }}'
+    platforms: &platforms [linux/amd64, linux/arm64]
+    labels: &labels
+      org.opencontainers.image.source: https://github.com/serverscom/serverscom-certbot
+      org.opencontainers.image.revision: '{{ .FullCommit }}'
+      org.opencontainers.image.version: '{{ if .IsSnapshot }}snapshot{{ else }}{{ .Tag }}{{ end }}'
+
+  - id: webhook
+    ids: [webhook]
+    dockerfile: packaging/webhook.Dockerfile
+    images: [ghcr.io/serverscom/serverscom-certbot-webhook]
+    tags: *tags
+    platforms: *platforms
+    labels: *labels
+
+release:
+  github:
+    owner: serverscom
+    name: serverscom-certbot

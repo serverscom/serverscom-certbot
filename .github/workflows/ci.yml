@@ -10,13 +10,13 @@ permissions:
   contents: read
 
 env:
-  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
+  GORELEASER_VERSION: v2.20.6
 
 jobs:
   checks:
-    name: Test and build binaries
+    name: Test the CLI and Certbot integrations
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,48 +30,13 @@ jobs:
           test -z "$(gofmt -l ./*.go internal)"
           go vet ./...
           go test -race -cover ./...
-      - name: Build and verify release binaries
-        run: |
-          sh scripts/build-release.sh "$VERSION"
-          cd bin/release
-          sha256sum -c SHA256SUMS
-          ./serverscom-certbot-linux-amd64 --version | grep -F "$VERSION"
-      - name: Save tested release binaries
-        if: github.ref_type == 'tag' && !github.event.deleted
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: binaries
-          path: |
-            bin/release/serverscom-certbot-linux-amd64
-            bin/release/serverscom-certbot-linux-arm64
-            bin/release/serverscom-certbot-darwin-amd64
-            bin/release/serverscom-certbot-darwin-arm64
-            bin/release/SHA256SUMS
-          if-no-files-found: error
-
-  integration:
-    name: Test Certbot and the container image
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: '1.26.x'
-          cache: false
-      - name: Verify the image
-        run: |
-          docker build --build-arg VERSION="$VERSION" -t serverscom-certbot:test .
-          docker run --rm --network none serverscom-certbot:test --version | grep -F "$VERSION"
-      - name: Test Certbot integration in Docker
+      - name: Test Nginx, Apache and ACME DNS-01 in isolated containers
         run: sh tests/integration.sh
 
   webhook:
     name: Test cert-manager integrations and Helm charts
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,8 +51,6 @@ jobs:
           test -z "$(gofmt -l .)"
           go vet ./...
           go test ./...
-      - name: Build the webhook image
-        run: docker build -f webhook/Dockerfile --build-arg VERSION="$VERSION" -t webhook:ci .
       - name: Lint and render both Helm charts
         run: |
           helm lint deploy/chart
@@ -95,70 +58,61 @@ jobs:
           helm lint deploy/issuer
           helm template smoke deploy/issuer --set-string 'allowedZones[0]=example.com' --set-string 'tlsSecretNames[0]=example-tls' > /dev/null
 
-  release:
-    name: Publish GitHub release
-    needs: [checks, integration, webhook]
-    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+  snapshot:
+    name: Check GoReleaser binaries and images
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
+    timeout-minutes: 30
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: binaries
-          path: release
-      - name: Verify checksums and publish assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        working-directory: release
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: |
+            webhook/go.sum
+            .goreleaser.yaml
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: ${{ env.GORELEASER_VERSION }}
+          install-only: true
+      - name: Verify the snapshot
         run: |
-          sha256sum -c SHA256SUMS
-          gh release create "$VERSION" --verify-tag --title "$VERSION" --generate-notes \
-            serverscom-certbot-linux-amd64 serverscom-certbot-linux-arm64 \
-            serverscom-certbot-darwin-amd64 serverscom-certbot-darwin-arm64 SHA256SUMS
+          goreleaser check
+          goreleaser release --snapshot --clean
+          sh tests/snapshot.sh
 
-  image:
-    name: Publish ${{ matrix.name }} image
-    needs: [checks, integration, webhook]
+  release:
+    name: Release binaries and images with GoReleaser
+    needs: [checks, webhook, snapshot]
     if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: client
-            dockerfile: Dockerfile
-            suffix: ''
-          - name: webhook
-            dockerfile: webhook/Dockerfile
-            suffix: -webhook
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: read
+      contents: write
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: |
+            webhook/go.sum
+            .goreleaser.yaml
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          context: .
-          file: ${{ matrix.dockerfile }}
-          platforms: linux/amd64,linux/arm64
-          build-args: VERSION=${{ env.VERSION }}
-          push: true
-          tags: |
-            ghcr.io/${{ github.repository }}${{ matrix.suffix }}:${{ env.VERSION }}
-            ghcr.io/${{ github.repository }}${{ matrix.suffix }}:latest
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ env.VERSION }}
+          version: ${{ env.GORELEASER_VERSION }}
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
