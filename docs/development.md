@@ -13,6 +13,7 @@ go test -race -cover ./...
 (cd webhook && go vet ./... && go test -race -cover ./...)
 helm lint deploy/chart
 helm lint deploy/issuer
+bash tests/helm-pages.sh
 sh tests/integration.sh
 ```
 
@@ -50,8 +51,17 @@ The [GitHub Actions workflow](../.github/workflows/ci.yml) runs tests and a snap
 
 | Destination | Contents |
 | --- | --- |
-| [GitHub Releases](https://github.com/serverscom/serverscom-certbot/releases) | Four CLI binaries for Linux and macOS on amd64 and arm64, plus `SHA256SUMS` |
+| [GitHub Releases](https://github.com/serverscom/serverscom-certbot/releases) | Four CLI binaries for Linux and macOS on amd64 and arm64, their `SHA256SUMS` and two Helm chart archives |
+| [Helm repository on GitHub Pages](https://serverscom.github.io/serverscom-certbot/) | Both charts and [index.yaml](https://serverscom.github.io/serverscom-certbot/index.yaml) for all stable releases |
 | `ghcr.io/serverscom/serverscom-certbot` | Standalone CLI for Linux amd64 and arm64 |
 | `ghcr.io/serverscom/serverscom-certbot-webhook` | DNS-01 webhook and managed external issuer for Linux amd64 and arm64 |
 
 Each image receives the Git tag and `latest`. Pin an explicit version for deployments. Check the visibility of both GHCR packages after the first publish if users need anonymous pulls.
+
+## Publish Helm charts
+
+The [Pages workflow](../.github/workflows/helm-pages.yml) runs after a successful release build. Set the Pages source to **GitHub Actions**. The workflow packages `deploy/chart` and `deploy/issuer` from the release tag. For example, tag `v0.1.0` produces chart version `0.1.0` with `appVersion` and the default image tag set to `v0.1.0`.
+
+The workflow attaches missing archives to the corresponding GitHub Release. It reuses existing archives byte for byte, preserving their checksums. Pages serves the index and archives together. To retry a partial publication, run **Publish Helm charts** on `main` from the Actions tab. Updates to the publishing script, workflow or landing page also rebuild the site from published releases.
+
+Follow the [Helm repository instructions](kubernetes.md) to check available versions.

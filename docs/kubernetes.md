@@ -14,9 +14,26 @@ Both integrations give your workload a Kubernetes TLS Secret. Pick one method fo
 
 ## Before you start
 
-1. Install [cert-manager with its CRDs](https://cert-manager.io/docs/installation/helm/) and [verify it is ready](https://cert-manager.io/docs/installation/verify/). Use `kubectl` and Helm from the repository root.
+1. Install [cert-manager with its CRDs](https://cert-manager.io/docs/installation/helm/) and [verify it is ready](https://cert-manager.io/docs/installation/verify/). Install Helm and configure `kubectl` for the target cluster.
 2. Delegate your public DNS zone to Servers.com. Prepare a **Read & write** API token in a protected file. Each guide creates a Kubernetes Secret from that file.
-3. Choose a published tag for `ghcr.io/serverscom/serverscom-certbot-webhook`. Both charts use this image. If your registry requires authentication, configure `imagePullSecrets` in the release namespace.
+3. If your registry requires authentication, configure `imagePullSecrets` in the release namespace.
+
+## Find the Helm charts
+
+Both charts include example manifests. You can install either chart and download its examples without cloning the project.
+
+```sh
+helm repo add serverscom-certbot https://serverscom.github.io/serverscom-certbot/
+helm repo update serverscom-certbot
+helm search repo serverscom-certbot/ --versions
+```
+
+Choose one chart and follow its guide.
+
+- [Managed API](kubernetes-api.md#1-install-the-controller) uses `serverscom-certbot/serverscom-certbot-issuer`.
+- [DNS-01](kubernetes-dns.md#1-install-the-webhook) uses `serverscom-certbot/serverscom-certbot-webhook`.
+
+Each chart release pins the matching image. For example, `--version 0.1.0` uses `ghcr.io/serverscom/serverscom-certbot-webhook:v0.1.0`. Set `image.repository` or `image.tag` to override it. Use the same chart version for installation and for downloading examples.
 
 ## Use the certificate
 

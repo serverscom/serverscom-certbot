@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helm charts · serverscom-certbot</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0 auto; max-width: 820px; padding: 0 24px; color: #172f49; font: 16px/1.55 system-ui, sans-serif }
+  a { color: #125cc0; text-underline-offset: .2em }
+  header, footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 24px 0; font-size: 15px }
+  header { border-bottom: 1px solid #dce4ec }
+  h1 { font-size: clamp(36px,6vw,50px); letter-spacing: -.05em; margin: 44px 0 0 }
+  p { color: #445b71; margin: 4px 0 18px }
+  pre { background: #102942; color: #d6f7ff; padding: 22px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.85 ui-monospace, monospace }
+  h2 { font-size: 19px; margin: 0 0 6px; overflow-wrap: anywhere }
+  section { border-bottom: 1px solid #dce4ec; padding: 18px 0 }
+  section p { margin-bottom: 6px }
+</style>
+<header>
+  <strong>serverscom-certbot</strong>
+  <a href="https://github.com/serverscom/serverscom-certbot">View on GitHub</a>
+</header>
+<main>
+  <h1>Helm charts</h1>
+  <p>Add this repository to use Servers.com with cert-manager on Kubernetes.</p>
+  <pre><code>helm repo add serverscom-certbot https://serverscom.github.io/serverscom-certbot/
+helm repo update serverscom-certbot
+helm search repo serverscom-certbot/ --versions</code></pre>
+  <section>
+    <h2><a href="https://github.com/serverscom/serverscom-certbot/blob/main/docs/kubernetes-dns.md">serverscom-certbot-webhook</a></h2>
+    <p>Let cert-manager handle ACME issuance and renewal. The webhook updates DNS-01 records through Servers.com. The private key stays in Kubernetes.</p>
+  </section>
+  <section>
+    <h2><a href="https://github.com/serverscom/serverscom-certbot/blob/main/docs/kubernetes-api.md">serverscom-certbot-issuer</a></h2>
+    <p>Use the Servers.com managed Let's Encrypt API. New orders send a dedicated private key to Servers.com. The issuer retrieves renewed certificates by order ID.</p>
+  </section>
+</main>
+<footer>
+  <a href="https://github.com/serverscom/serverscom-certbot/blob/main/docs/kubernetes.md">Compare issuance methods</a>
+  <a href="index.yaml">Repository index (YAML)</a>
+</footer>
+</html>

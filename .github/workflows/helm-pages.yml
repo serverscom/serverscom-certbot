@@ -1,0 +1,67 @@
+name: Publish Helm charts
+
+on:
+  # GoReleaser uses GITHUB_TOKEN, so its release event cannot start a second
+  # workflow. Listen for the successful tag build from the default branch.
+  workflow_run:
+    workflows: ["CI and release"]
+    types: [completed]
+  # Bootstrap existing releases and redeploy changes to the site itself.
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/helm-pages.yml
+      - scripts/helm-pages.sh
+      - packaging/helm/**
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: helm-pages
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Package released Helm charts
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.head_repository.full_name == github.repository &&
+         startsWith(github.event.workflow_run.head_branch, 'v')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test release packaging and retries
+        run: bash tests/helm-pages.sh
+      - name: Collect stable chart versions and build the Helm index
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/helm-pages.sh "$RUNNER_TEMP/helm-pages"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/helm-pages
+
+  deploy:
+    name: Deploy Helm repository to GitHub Pages
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

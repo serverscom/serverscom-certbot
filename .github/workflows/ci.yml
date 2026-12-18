@@ -57,6 +57,8 @@ jobs:
           helm template smoke deploy/chart > /dev/null
           helm lint deploy/issuer
           helm template smoke deploy/issuer --set-string 'allowedZones[0]=example.com' --set-string 'tlsSecretNames[0]=example-tls' > /dev/null
+      - name: Test Helm release packaging and index generation
+        run: bash tests/helm-pages.sh
 
   snapshot:
     name: Check GoReleaser binaries and images

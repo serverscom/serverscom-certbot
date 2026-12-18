@@ -12,16 +12,24 @@ Use this method to **keep the private key in Kubernetes**. cert-manager issues a
 
 ## 1. Install the webhook
 
-Run the commands from the repository root. Replace the token path, `example.com` and the example image tag `v1.2.3`. Use a file containing only the raw API token. Keep it out of Helm values and release history.
+Add the Helm repository and check which versions are available. These commands work from any directory.
+
+```sh
+helm repo add serverscom-certbot https://serverscom.github.io/serverscom-certbot/
+helm repo update serverscom-certbot
+helm search repo serverscom-certbot/serverscom-certbot-webhook --versions
+```
+
+Replace `example.com` with your zone and `/secure/serverscom-dns.token` with your token file. The file should contain only the raw **Read & write** API token. Keep it out of Helm values and release history.
 
 ```sh
 kubectl -n cert-manager create secret generic serverscom-api-token \
   --from-file=token=/secure/serverscom-dns.token
 
-helm upgrade --install serverscom-webhook ./deploy/chart \
+helm upgrade --install serverscom-webhook serverscom-certbot/serverscom-certbot-webhook \
+  --version 0.1.0 \
   --namespace cert-manager \
   --set-string 'allowedZones[0]=example.com' \
-  --set-string image.tag=v1.2.3 \
   --wait --timeout 5m
 
 kubectl wait --for=condition=Available --timeout=2m apiservice/v1alpha1.acme.servers.com
@@ -36,10 +44,20 @@ kubectl -n cert-manager describe certificate serverscom-certbot-webhook-tls
 
 ## 2. Configure a staging issuer
 
-Edit [`deploy/chart/examples/clusterissuer.yaml`](../deploy/chart/examples/clusterissuer.yaml). Set an ACME contact email you control. Replace `example.com` in `selector.dnsZones` with the zone you allowed in Helm. Keep the webhook group `acme.servers.com` and solver `serverscom`. Leave `webhook.config` unset.
+Download the examples from the same chart version you installed. Keep this shell open for the remaining commands.
 
 ```sh
-kubectl apply -f deploy/chart/examples/clusterissuer.yaml
+chartdir=$(mktemp -d) &&
+helm pull serverscom-certbot/serverscom-certbot-webhook \
+  --version 0.1.0 --untar --destination "$chartdir"
+examples="$chartdir/serverscom-certbot-webhook/examples"
+printf '%s\n' "$examples"
+```
+
+Edit `clusterissuer.yaml` in the printed directory. Set an ACME contact email you control. Replace `example.com` in `selector.dnsZones` with the zone you allowed in Helm. Keep the webhook group `acme.servers.com` and solver `serverscom`. Leave `webhook.config` unset.
+
+```sh
+kubectl apply -f "$examples/clusterissuer.yaml"
 kubectl wait --for=condition=Ready --timeout=2m clusterissuer/serverscom-staging
 ```
 
@@ -47,11 +65,11 @@ A `ClusterIssuer` can serve many namespaces. Use Kubernetes RBAC and a [cert-man
 
 ## 3. Request a certificate
 
-Edit [`deploy/chart/examples/certificate.yaml`](../deploy/chart/examples/certificate.yaml). Replace both entries in `spec.dnsNames` with the names you need. Use your workload's namespace in place of `default`.
+Edit `certificate.yaml` in `$examples`. Replace both entries in `spec.dnsNames` with the names you need. Use your workload's namespace in place of `default`.
 
 ```sh
 ns=default
-kubectl -n "$ns" apply -f deploy/chart/examples/certificate.yaml
+kubectl -n "$ns" apply -f "$examples/certificate.yaml"
 kubectl -n "$ns" wait --for=condition=Ready --timeout=10m certificate/example-com
 kubectl -n "$ns" get secret example-com-tls
 ```
@@ -73,13 +91,17 @@ kubectl -n cert-manager logs deployment/serverscom-certbot-webhook
 
 ## Chart settings
 
-See [`deploy/chart/values.yaml`](../deploy/chart/values.yaml) for all defaults.
+Inspect the published chart's values before changing the defaults.
+
+```sh
+helm show values serverscom-certbot/serverscom-certbot-webhook --version 0.1.0
+```
 
 | Value | Purpose |
 | --- | --- |
 | `allowedZones` | Lowercase zones without wildcards or trailing dots. The default empty list authorizes none. |
 | `tokenSecretName` | Existing Secret in the release namespace. Defaults to `serverscom-api-token` with key `token`. |
 | `certManager.namespace`, `certManager.serviceAccountName` | Namespace and service account of the cert-manager controller. Both default to `cert-manager`. |
-| `image.repository`, `image.tag`, `image.pullPolicy` | The default image is `ghcr.io/serverscom/serverscom-certbot-webhook:latest` with pull policy `Always`. Pin a published tag in production. |
+| `image.repository`, `image.tag`, `image.pullPolicy` | Chart `0.1.0` pins `ghcr.io/serverscom/serverscom-certbot-webhook:v0.1.0` with pull policy `Always`. Override the repository or tag as needed. |
 | `imagePullSecrets` | Registry Secret references, e.g. `[{name: ghcr}]` for a private image. |
 | `replicaCount`, `resources` | Deployment size and per-pod CPU and memory settings. |

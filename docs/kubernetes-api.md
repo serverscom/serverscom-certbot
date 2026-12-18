@@ -14,18 +14,26 @@ Use this method when **Servers.com manages Let's Encrypt issuance and renewal**.
 
 ## 1. Install the controller
 
-Run the examples from the repository root. Replace `workload` with an existing namespace, `example.com` with a zone delegated to Servers.com and `v1.2.3` with a published image tag. Store a **Read & write** API token in a separate file with only the raw token. Keep it out of Helm values and release history.
+Add the Helm repository and check which versions are available. These commands work from any directory.
+
+```sh
+helm repo add serverscom-certbot https://serverscom.github.io/serverscom-certbot/
+helm repo update serverscom-certbot
+helm search repo serverscom-certbot/serverscom-certbot-issuer --versions
+```
+
+Replace `workload` with an existing namespace, `example.com` with your zone and `/secure/serverscom.token` with your token file. The file should contain only the raw **Read & write** API token. Keep it out of Helm values and release history.
 
 ```sh
 ns=workload
 kubectl -n "$ns" create secret generic serverscom-api-token \
   --from-file=token=/secure/serverscom.token
 
-helm upgrade --install serverscom-issuer ./deploy/issuer \
+helm upgrade --install serverscom-issuer serverscom-certbot/serverscom-certbot-issuer \
+  --version 0.1.0 \
   --namespace "$ns" \
   --set-string 'allowedZones[0]=example.com' \
   --set-string 'tlsSecretNames[0]=example-com-tls' \
-  --set-string image.tag=v1.2.3 \
   --wait --timeout 5m
 ```
 
@@ -51,15 +59,25 @@ Back up `$keydir/tls.key` securely, then remove the temporary copy. The TLS Secr
 
 The controller accepts only approved requests created by the configured cert-manager service account and owned by the bound Certificate. This chart grants no approval permissions. Check the cluster's [approval configuration](https://cert-manager.io/docs/usage/certificaterequest/#approval) before applying the examples. **An approved request can create a real order.**
 
-Edit [`deploy/issuer/examples/issuer.yaml`](../deploy/issuer/examples/issuer.yaml) and [`deploy/issuer/examples/certificate.yaml`](../deploy/issuer/examples/certificate.yaml). Replace `example.com` in the issuer zone and both DNS names. Use the same namespace and Secret as above.
+Download the examples from the same chart version you installed. Keep this shell open for the remaining commands.
+
+```sh
+chartdir=$(mktemp -d) &&
+helm pull serverscom-certbot/serverscom-certbot-issuer \
+  --version 0.1.0 --untar --destination "$chartdir"
+examples="$chartdir/serverscom-certbot-issuer/examples"
+printf '%s\n' "$examples"
+```
+
+Edit `issuer.yaml` and `certificate.yaml` in the printed directory. Replace `example.com` in the issuer zone and both DNS names. Use the same namespace and Secret as above.
 
 - `ServersComIssuer.spec.zone`, `certificateName` and `secretName` are immutable. Bind the issuer to a single Certificate by name. Its `issuerRef` must specify group `issuers.servers.com`, kind `ServersComIssuer` and the issuer's name.
 - Include the zone apex in `dnsNames`. Additional names may be subdomains or wildcards in that zone. Only DNS names are supported. Omit the subject and common name.
 - Keep `privateKey.algorithm: ECDSA`, `size: 256` and [`rotationPolicy: Never`](https://cert-manager.io/docs/usage/certificate/). cert-manager must reuse the prepared key for every request.
 
 ```sh
-kubectl -n "$ns" apply -f deploy/issuer/examples/issuer.yaml
-kubectl -n "$ns" apply -f deploy/issuer/examples/certificate.yaml
+kubectl -n "$ns" apply -f "$examples/issuer.yaml"
+kubectl -n "$ns" apply -f "$examples/certificate.yaml"
 kubectl -n "$ns" get certificaterequests
 ```
 
@@ -123,7 +141,11 @@ If the outcome is uncertain, leave the flag set to prevent duplicate orders. Del
 
 ## Chart settings
 
-See [`deploy/issuer/values.yaml`](../deploy/issuer/values.yaml) for defaults.
+Inspect the published chart's values before changing the defaults.
+
+```sh
+helm show values serverscom-certbot/serverscom-certbot-issuer --version 0.1.0
+```
 
 | Value | Purpose |
 | --- | --- |
@@ -131,5 +153,5 @@ See [`deploy/issuer/values.yaml`](../deploy/issuer/values.yaml) for defaults.
 | `tlsSecretNames` | Names of dedicated TLS Secrets. The Role grants `get` only for these names. An empty list grants no Secret access. |
 | `tokenSecretName` | Separate API token Secret, default `serverscom-api-token`. The pod mounts its `token` key read-only at `/var/run/serverscom/token`. |
 | `certManager.namespace`, `certManager.serviceAccountName` | Identify the expected controller. Both default to `cert-manager`. |
-| `image.repository`, `image.tag`, `image.pullPolicy` | The default image is `ghcr.io/serverscom/serverscom-certbot-webhook:latest` with pull policy `Always`. The chart selects its `issuer` command. Pin a published tag in production. |
+| `image.repository`, `image.tag`, `image.pullPolicy` | Chart `0.1.0` pins `ghcr.io/serverscom/serverscom-certbot-webhook:v0.1.0` with pull policy `Always`. The chart runs the image's `issuer` command. Override the repository or tag as needed. |
 | `imagePullSecrets`, `resources` | Registry Secret references and container resource requests and limits. |

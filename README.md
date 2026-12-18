@@ -10,4 +10,4 @@ Issue and renew Let's Encrypt certificates for DNS zones hosted by Servers.com.
 
 **Private keys** are sent to Servers.com when creating a managed API order. With DNS-01, they stay on the host or in the cluster.
 
-[Downloads](https://github.com/serverscom/serverscom-certbot/releases) · [Development and releases](docs/development.md)
+[Downloads](https://github.com/serverscom/serverscom-certbot/releases) · [Helm repository](https://serverscom.github.io/serverscom-certbot/) · [Development and releases](docs/development.md)
